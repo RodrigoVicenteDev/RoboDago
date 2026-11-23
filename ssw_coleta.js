@@ -7,6 +7,7 @@ const fs = require("fs");
 const { chromium } = require("playwright");
 const { subirCsvColeta } = require("./dagoApi");
 const { limparDownloads } = require("./limparDownloads");
+const { abrirSessaoSsw, salvarSessaoSsw, definirUnidadeMenu } = require("./sessaoSsw");
 
 // ================= LOG SETUP =================
 const LOG_DIR = path.join(process.cwd(), "logs");
@@ -262,26 +263,11 @@ async function runOnce() {
   const browser = await chromium.launch({ headless: HEADLESS, slowMo: SLOWMO });
 
   try {
-    const context = await browser.newContext({
-      acceptDownloads: true,
-      viewport: { width: 1366, height: 768 },
-    });
-
-    const page = await context.newPage();
-
-    console.log("1) Abrindo login...");
-    await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded" });
-
-    console.log("2) Preenchendo login...");
-    await page.locator('input[id="1"]').fill(DOMINIO);
-    await page.locator('input[id="2"]').fill(CPF);
-    await page.locator('input[id="3"]').fill(USER);
-    await page.locator('input[id="4"]').fill(PASS);
-
-    console.log("3) Clicando entrar...");
-    await page.locator('a[id="5"]').click();
-    await page.waitForLoadState("networkidle");
-    console.log("4) Logado. URL:", page.url());
+    // SSW pede captcha no login: os robôs usam a sessão compartilhada da API (sessaoSswApi.js)
+    console.log("1) Abrindo SSW com a sessão salva...");
+    const { context, page } = await abrirSessaoSsw(browser);
+    await definirUnidadeMenu(page, "GRU"); // a sessão guarda a unidade do robô anterior
+    console.log("4) Sessão SSW ok. URL:", page.url());
 
     debugFrames(page, "(após login)");
     debugContextPages(context, "(após login)");
@@ -359,6 +345,7 @@ async function runOnce() {
     const up = await subirCsvColeta(outPath);
     console.log("13) Upload finalizado. Token:", up.importToken);
 
+    await salvarSessaoSsw(context).catch(() => {}); // renova a sessão
     await browser.close();
   } catch (e) {
     console.error("❌ Falhou:", e);
@@ -383,6 +370,10 @@ const INTERVALO_MS = 5 * 60 * 1000; // 5 minutos
       process.exit(0);
     } catch (err) {
       console.error(`❌ Erro na tentativa ${tentativa}:`, err?.stack || err);
+      if (err?.sessaoExpirada) {
+        console.error("🛑 Sessão SSW expirada: sem retentar. Autentique pelo DAGO (Rodar robôs).");
+        process.exit(2);
+      }
 
       if (tentativa >= MAX_TENTATIVAS) {
         console.error("🛑 Limite de tentativas atingido. Abortando.");

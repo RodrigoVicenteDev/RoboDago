@@ -25,3 +25,7 @@ Thumbs.db
 indext.js
 *.csv
 *.sswweb
+# sessão SSW (cookies de login)
+.sessao-ssw-cache.json
+sessao-ssw.json
+cookie-ssw.txt

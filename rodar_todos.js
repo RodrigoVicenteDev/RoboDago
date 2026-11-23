@@ -1,15 +1,20 @@
 // rodar_todos.js
+require("dotenv").config();
 const { spawn } = require("child_process");
 const path = require("path");
+const { reportarProgresso } = require("./sessaoSswApi");
 
+// arquivo -> nome da etapa na barra de progresso do DAGO (Rodar robôs)
 const robos = [
-  "ssw.js",         // GRU
-  "ssw_ctb.js",     // CTB
-  "ssw_rec.js",     // REC
-  "ssw_vix.js",     // VIX
-  "ssw_coleta.js",  // Coleta
-  "ssw_clientes467.js", // Cadastro de clientes (467) -> /api/clientes-ssw/importar
+  ["ssw.js", "GRU"],
+  ["ssw_ctb.js", "CTB"],
+  ["ssw_rec.js", "REC"],
+  ["ssw_vix.js", "VIX"],
+  ["ssw_coleta.js", "Coleta"],
+  ["ssw_clientes467.js", "Clientes 467"], // Cadastro de clientes (467) -> /api/clientes-ssw/importar
 ];
+const ETAPAS = robos.map(([, nome]) => nome);
+const EXECUCAO = "rododago";
 
 function rodarRobo(arquivo) {
   return new Promise((resolve, reject) => {
@@ -25,24 +30,31 @@ function rodarRobo(arquivo) {
         console.log(`\n✅ ${arquivo} finalizado com sucesso.\n`);
         resolve();
       } else {
-        reject(new Error(`${arquivo} terminou com código ${code}`));
+        const err = new Error(`${arquivo} terminou com código ${code}`);
+        err.code = code;
+        reject(err);
       }
     });
   });
 }
 
 (async () => {
-  for (const robo of robos) {
+  for (const [arquivo, etapa] of robos) {
+    await reportarProgresso(EXECUCAO, etapa, "rodando", null, ETAPAS);
     try {
-      await rodarRobo(robo);
+      await rodarRobo(arquivo);
+      await reportarProgresso(EXECUCAO, etapa, "ok");
     } catch (err) {
-      console.error(`❌ Erro no robô ${robo}:`, err.message);
+      console.error(`❌ Erro no robô ${arquivo}:`, err.message);
 
-      // Se quiser parar tudo ao dar erro, deixe assim:
+      // código 2 = sessão SSW expirada (ver sessaoSsw.js): os próximos também falhariam.
+      const msg = err.code === 2
+        ? "Sessão SSW expirada: autentique pelo DAGO (Rodar robôs)."
+        : err.message;
+      await reportarProgresso(EXECUCAO, etapa, "erro", msg);
+
+      // Se quiser continuar mesmo com erro, troque o exit por: continue;
       process.exit(1);
-
-      // Se quiser continuar mesmo com erro, troque por:
-      // continue;
     }
   }
 
