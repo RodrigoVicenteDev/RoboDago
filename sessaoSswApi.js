@@ -7,6 +7,7 @@
 // então pede a autenticação de novo para quem disparar o próximo robô.
 //
 // .env: DAGO_API_BASE e ROBO_TOKEN (o mesmo do back). Opcional: SSW_SESSAO_CACHE.
+// 02/12/2026: SSW_LOGIN_DIRETO=1 = login com usuário/senha (SITE_*), sem a sessão compartilhada.
 const fs = require("fs");
 const path = require("path");
 
@@ -91,8 +92,78 @@ async function acharFrameComOpcao(page) {
   return null;
 }
 
+// ---------------- login direto (02/12/2026) ----------------
+// O SSW trocou o reCAPTCHA por SMS que LIBERA O IP. Com o IP do servidor liberado, o robô volta a
+// logar sozinho com usuário/senha, como antes de 22/11. Liga com SSW_LOGIN_DIRETO=1 no .env do robô
+// (precisa de SITE_DOMINIO, SITE_CPF, SITE_USER, SITE_PASS). Sem a env = sessão compartilhada.
+// O SSW recusa navegador headless (403): o robô tem que rodar com tela (xvfb-run no servidor).
+const LOGIN_URL = "https://tms.ssw.inf.br/bin/ssw0422";
+const loginDiretoLigado = () => String(process.env.SSW_LOGIN_DIRETO ?? "0").trim() === "1";
+
+async function salvarFalhaLogin(page) {
+  try {
+    fs.mkdirSync("debug", { recursive: true });
+    await page.screenshot({ path: path.join("debug", "falha_login_ssw.png"), fullPage: true }).catch(() => {});
+    fs.writeFileSync(path.join("debug", "falha_login_ssw.html"), await page.content().catch(() => ""), "utf8");
+    console.error("   Print e HTML da tela: debug/falha_login_ssw.png / .html");
+  } catch {}
+}
+
+async function loginDireto(page) {
+  const { SITE_DOMINIO, SITE_CPF, SITE_USER, SITE_PASS } = process.env;
+  if (!SITE_DOMINIO || !SITE_CPF || !SITE_USER || !SITE_PASS) {
+    throw new Error("SSW_LOGIN_DIRETO=1 mas faltam no .env: SITE_DOMINIO, SITE_CPF, SITE_USER, SITE_PASS");
+  }
+
+  try {
+    console.log("1) Abrindo login SSW (login direto, sem sessão compartilhada)...");
+    const resp = await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded" });
+    const ipVisto = await page.locator("#cablnk").innerText({ timeout: 5000 }).catch(() => "?");
+    console.log(`   HTTP ${resp ? resp.status() : "?"} · SSW vê o ${ipVisto.replace(/\s+/g, " ").trim()}`);
+
+    // Tela ssw0422 (versão 23/11/26): f1 domínio, f2 CPF, f3 usuário, f4 senha,
+    // f5 = código SMS (escondido até o SSW pedir), ► = a#6, #recap = reCAPTCHA.
+    console.log("2) Preenchendo login SSW...");
+    await page.locator('input[id="1"]').fill(SITE_DOMINIO, { timeout: 15000 });
+    await page.locator('input[id="2"]').fill(SITE_CPF);
+    await page.locator('input[id="3"]').fill(SITE_USER);
+    await page.locator('input[id="4"]').fill(SITE_PASS);
+
+    console.log("3) Clicando entrar...");
+    await page.locator('a[id="6"]').click();
+
+    // Depois do ►: menu, ou SMS / reCAPTCHA / erro na mesma tela.
+    let menu = null;
+    for (let i = 0; i < 40 && !menu; i++) {
+      if (page.url().includes("/bin/menu01")) menu = await acharFrameComOpcao(page);
+      if (menu) break;
+
+      const erro = (await page.locator("#errormsglabel").innerText().catch(() => "")).replace(/\s+/g, " ").trim();
+      if (erro && (await page.locator("#errormsg").isVisible().catch(() => false)))
+        throw new Error(`Login SSW falhou: ${erro}`);
+      if (await page.locator('input[id="5"]').isVisible().catch(() => false))
+        throw new Error("SSW pediu o CÓDIGO POR SMS: o IP do servidor não está liberado (fazer o login com SMS pelo túnel).");
+      if ((await page.locator("#recap iframe").count().catch(() => 0)) > 0)
+        throw new Error("SSW pediu reCAPTCHA: o IP do servidor não está liberado.");
+
+      await page.waitForTimeout(500);
+    }
+    if (!menu) throw new Error(`Login SSW não abriu o menu. URL atual: ${page.url()}`);
+
+    await page.locator("text=Aguarde").first().waitFor({ state: "hidden", timeout: 30000 }).catch(() => {});
+    console.log("4) Logado no SSW (login direto). URL:", page.url());
+    return page;
+  } catch (e) {
+    await salvarFalhaLogin(page);
+    throw e;
+  }
+}
+
 // Coloca a sessão no contexto da página e abre o menu principal (no lugar do login).
+// Com SSW_LOGIN_DIRETO=1 faz o login com usuário/senha (ver acima).
 async function entrarComSessaoSsw(page) {
+  if (loginDiretoLigado()) return loginDireto(page);
+
   const { capturaId, storageState } = await obterSessaoSsw();
   capturaAtual = capturaId;
 

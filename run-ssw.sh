@@ -20,6 +20,15 @@ LOG="$LOG_DIR/cron_$(date +%F).log"
 # lock file (impede rodar 2x ao mesmo tempo)
 LOCK_FILE="/tmp/ssw-bot.lock"
 
+# O SSW recusa navegador headless (403 Forbidden): sem tela (servidor, sem DISPLAY) o node roda
+# dentro de um Xvfb — igual ao run-pendentes.sh / run-baixa.sh. (02/12/2026)
+NODE_BIN="/usr/bin/node"  # mesmo node de antes (cron)
+if [ -z "$DISPLAY" ] && command -v xvfb-run >/dev/null 2>&1; then
+  RODAR=(xvfb-run -a -s "-screen 0 1366x768x24" "$NODE_BIN")
+else
+  RODAR=("$NODE_BIN")
+fi
+
 {
   echo "[$(date)] 🔐 Tentando adquirir lock..."
 
@@ -32,7 +41,7 @@ LOCK_FILE="/tmp/ssw-bot.lock"
 
   echo "[$(date)] ✅ Lock adquirido. Iniciando robô..."
 
-  /usr/bin/node rodar_todos.js
+  "${RODAR[@]}" rodar_todos.js
 
   echo "[$(date)] ✅ Robô finalizado."
 
