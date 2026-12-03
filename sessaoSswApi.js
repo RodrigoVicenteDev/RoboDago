@@ -109,6 +109,31 @@ async function salvarFalhaLogin(page) {
   } catch {}
 }
 
+// Preenche f1..f4 e confere. No load a página do SSW foca o campo Usuário (50 ms depois):
+// digitando nessa hora, o Domínio ficava vazio ("Informe o domínio.", 03/12/2026).
+async function preencherLogin(page, valores) {
+  const nomes = ["Domínio", "CPF", "Usuário", "Senha"];
+  const campo = (i) => page.locator(`input[id="${i + 1}"]`);
+  let errados = [];
+
+  for (let tentativa = 1; tentativa <= 3; tentativa++) {
+    for (let i = 0; i < valores.length; i++) await campo(i).fill(valores[i], { timeout: 15000 });
+    await page.waitForTimeout(300);
+
+    errados = [];
+    for (let i = 0; i < valores.length; i++) {
+      const { valor, max } = await campo(i).evaluate((el) => ({ valor: el.value, max: el.maxLength }));
+      // o campo pode cortar no maxlength
+      const aceitos = [valores[i], max > 0 ? valores[i].slice(0, max) : valores[i]];
+      if (!aceitos.some((v) => v.toUpperCase() === valor.toUpperCase())) errados.push(nomes[i]);
+    }
+    if (!errados.length) return;
+    console.warn(`   ⚠️ Login não ficou preenchido (${errados.join(", ")}), tentativa ${tentativa}/3.`);
+  }
+  // nunca mostrar os valores no log
+  throw new Error(`Login SSW falhou: não consegui preencher ${errados.join(", ")}.`);
+}
+
 async function loginDireto(page) {
   const { SITE_DOMINIO, SITE_CPF, SITE_USER, SITE_PASS } = process.env;
   if (!SITE_DOMINIO || !SITE_CPF || !SITE_USER || !SITE_PASS) {
@@ -123,11 +148,12 @@ async function loginDireto(page) {
 
     // Tela ssw0422 (versão 23/11/26): f1 domínio, f2 CPF, f3 usuário, f4 senha,
     // f5 = código SMS (escondido até o SSW pedir), ► = a#6, #recap = reCAPTCHA.
+    // só digita depois do load e do foco automático da página
+    await page.waitForLoadState("load", { timeout: 30000 }).catch(() => {});
+    await page.waitForTimeout(500);
+
     console.log("2) Preenchendo login SSW...");
-    await page.locator('input[id="1"]').fill(SITE_DOMINIO, { timeout: 15000 });
-    await page.locator('input[id="2"]').fill(SITE_CPF);
-    await page.locator('input[id="3"]').fill(SITE_USER);
-    await page.locator('input[id="4"]').fill(SITE_PASS);
+    await preencherLogin(page, [SITE_DOMINIO, SITE_CPF, SITE_USER, SITE_PASS]);
 
     console.log("3) Clicando entrar...");
     await page.locator('a[id="6"]').click();
