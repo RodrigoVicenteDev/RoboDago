@@ -134,11 +134,41 @@ async function preencherLogin(page, valores) {
   throw new Error(`Login SSW falhou: não consegui preencher ${errados.join(", ")}.`);
 }
 
+// ---------------- defesa contra bloqueio do usuário (03/12/2026) ----------------
+// O SSW bloqueia o usuário depois de 3 senhas erradas, e todos os robôs usam o MESMO usuário:
+// um robô com senha velha no .env derrubava todos (03/12: Robô CTRCs repetiu 3x em 5 min).
+// Se o SSW responder "Login inválido"/"bloqueado", o robô NÃO tenta de novo: grava a trava
+// abaixo e MATA o processo (sem retry do chamador). Enquanto a trava existir, nenhum robô desta
+// pasta tenta logar. Corrigir SITE_* no .env e apagar o arquivo para liberar.
+const TRAVA_LOGIN = () => path.resolve(process.cwd(), "LOGIN_SSW_TRAVADO.txt");
+const ERRO_CREDENCIAL = /login inv[aá]lido|bloquead|senha inv[aá]lida|senha incorreta|usu[aá]rio inv[aá]lido/i;
+const SAIDA_LOGIN_TRAVADO = 3;
+
+function matarPorLoginTravado(motivo) {
+  console.error("🛑 LOGIN SSW TRAVADO — robô parado para não bloquear o usuário.");
+  console.error(`   ${motivo}`);
+  console.error(`   Corrija SITE_USER/SITE_PASS no .env e apague ${TRAVA_LOGIN()} para liberar.`);
+  process.exit(SAIDA_LOGIN_TRAVADO);
+}
+
+function conferirTravaLogin() {
+  if (!fs.existsSync(TRAVA_LOGIN())) return;
+  const conteudo = fs.readFileSync(TRAVA_LOGIN(), "utf8").trim();
+  matarPorLoginTravado(`Trava existente, nenhuma tentativa feita. ${conteudo}`);
+}
+
+function travarLogin(mensagemSsw) {
+  const linha = `${new Date().toISOString()} | usuário ${process.env.SITE_USER ?? "?"} | SSW: ${mensagemSsw}`;
+  try { fs.writeFileSync(TRAVA_LOGIN(), linha + "\n", "utf8"); } catch {}
+  matarPorLoginTravado(linha);
+}
+
 async function loginDireto(page) {
   const { SITE_DOMINIO, SITE_CPF, SITE_USER, SITE_PASS } = process.env;
   if (!SITE_DOMINIO || !SITE_CPF || !SITE_USER || !SITE_PASS) {
     throw new Error("SSW_LOGIN_DIRETO=1 mas faltam no .env: SITE_DOMINIO, SITE_CPF, SITE_USER, SITE_PASS");
   }
+  conferirTravaLogin();
 
   try {
     console.log("1) Abrindo login SSW (login direto, sem sessão compartilhada)...");
@@ -165,8 +195,13 @@ async function loginDireto(page) {
       if (menu) break;
 
       const erro = (await page.locator("#errormsglabel").innerText().catch(() => "")).replace(/\s+/g, " ").trim();
-      if (erro && (await page.locator("#errormsg").isVisible().catch(() => false)))
+      if (erro && (await page.locator("#errormsg").isVisible().catch(() => false))) {
+        if (ERRO_CREDENCIAL.test(erro)) {
+          await salvarFalhaLogin(page);
+          travarLogin(erro); // não volta: mata o processo
+        }
         throw new Error(`Login SSW falhou: ${erro}`);
+      }
       if (await page.locator('input[id="5"]').isVisible().catch(() => false))
         throw new Error("SSW pediu o CÓDIGO POR SMS: o IP do servidor não está liberado (fazer o login com SMS pelo túnel).");
       if ((await page.locator("#recap iframe").count().catch(() => 0)) > 0)
