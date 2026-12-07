@@ -29,3 +29,5 @@ indext.js
 .sessao-ssw-cache.json
 sessao-ssw.json
 cookie-ssw.txt
+# dia da ultima execucao completa do ssw_base_baixa.js
+.base-baixa-completa

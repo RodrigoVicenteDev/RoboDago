@@ -12,6 +12,7 @@ const robos = [
   ["ssw_vix.js", "VIX"],
   ["ssw_coleta.js", "Coleta"],
   ["ssw_clientes467.js", "Clientes 467"], // Cadastro de clientes (467) -> /api/clientes-ssw/importar
+  ["ssw_base_baixa.js", "Base da baixa"], // 455 de todas as unidades (MTZ). Por último: se falhar, não segura os outros
 ];
 const ETAPAS = robos.map(([, nome]) => nome);
 const EXECUCAO = "rododago";

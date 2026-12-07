@@ -421,7 +421,45 @@ async function subirClientesSsw(arquivoPath, escopo) {
   return json;
 }
 
+// ==================== BASE DE BUSCA DA BAIXA (opção 455, todas as unidades) ====================
+
+// Envia o .sswweb cru; o back lê pelas colunas e atualiza pelo número do CTRC.
+async function subirBaseCtrcBaixa(arquivoPath) {
+  const nome = path.basename(arquivoPath);
+  console.log(`16) Enviando base da baixa para a API Dago: ${nome}`);
+
+  const email = process.env.DAGO_EMAIL ?? "";
+  const senha = process.env.DAGO_SENHA ?? "";
+  if (!email || !senha) {
+    throw new Error("Defina DAGO_EMAIL e DAGO_SENHA nas variáveis de ambiente.");
+  }
+
+  const authToken = await dagoLogin(email, senha);
+
+  const form = new FormData();
+  form.append("Arquivo", new Blob([fs.readFileSync(arquivoPath)], { type: "text/csv" }), nome);
+
+  const res = await fetch(`${BASE_URL}/api/baixa-comprovante/base-ctrc/importar`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${authToken}`,
+      "X-Robo-Token": process.env.ROBO_TOKEN ?? "",
+    },
+    body: form,
+  });
+
+  const { json, txt } = await readJsonSafe(res);
+  if (!res.ok) {
+    console.error(`❌ Importar base da baixa falhou (${res.status}). Resposta:`, summarizeBody(txt) || res.statusText);
+    throw new Error(`Importar base da baixa falhou (${res.status})`);
+  }
+
+  console.log("16.2) Base da baixa importada:", summarizeBody(JSON.stringify(json)));
+  return json;
+}
+
 module.exports = {
+  subirBaseCtrcBaixa,
   subirClientesSsw,
   subirCsvCtrc,
   dagoLogin,
