@@ -476,7 +476,8 @@ const INTERVALO_MS = 5 * 60 * 1000;
 
       if (tentativa >= MAX_TENTATIVAS) {
         console.error("🛑 Limite de tentativas atingido. Abortando.");
-        process.exit(1);
+        // 4 = não entrou no SSW: o rodar_todos para, os próximos robôs também falhariam
+        process.exit(/Login SSW|SSW pediu/.test(err?.message || "") ? 4 : 1);
       }
 
       console.log("⏳ Aguardando 5 minutos antes da próxima tentativa...");

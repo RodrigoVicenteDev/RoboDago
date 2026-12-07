@@ -339,6 +339,8 @@ async function waitAndDownloadFrom156(page156, { startTimeMs, usuarioEsperado, t
   await atualizar.waitFor({ state: "visible", timeout: 30000 });
 
   const deadline = Date.now() + timeoutMs;
+  let vezesVazio = 0;
+  let ultimaLinha = "nenhuma linha da 455 na fila";
 
   while (Date.now() < deadline) {
     await atualizar.click();
@@ -369,7 +371,9 @@ async function waitAndDownloadFrom156(page156, { startTimeMs, usuarioEsperado, t
 
       const baixar = r.locator('a:has-text("Baixar")');
 
-      candidatos.push({ dt: dt.getTime(), dtTxt, userTxt, userOk, opcaoTxt, baixar });
+      const linhaTxt = (await r.innerText()).replace(/\s+/g, " ").trim();
+
+      candidatos.push({ dt: dt.getTime(), dtTxt, userTxt, userOk, opcaoTxt, linhaTxt, baixar });
     }
 
     candidatos.sort((a, b) => {
@@ -393,10 +397,16 @@ async function waitAndDownloadFrom156(page156, { startTimeMs, usuarioEsperado, t
       return { ok: true, file: outPath, alvo };
     }
 
+    // Relatório sem CTRC no período: o SSW não mostra "Baixar" (CTB, 07/12/2026).
+    // Só vale na linha do próprio usuário e depois de 3 leituras seguidas.
+    if (alvo) ultimaLinha = alvo.linhaTxt;
+    vezesVazio = alvo?.userOk && /nenhum\s+registro/i.test(alvo.linhaTxt) ? vezesVazio + 1 : 0;
+    if (vezesVazio >= 3) return { ok: true, vazio: true, alvo };
+
     await page156.waitForTimeout(refreshEveryMs);
   }
 
-  return { ok: false, motivo: "timeout esperando link Baixar na fila 156" };
+  return { ok: false, motivo: `timeout esperando link Baixar na fila 156 (última linha: ${ultimaLinha})` };
 }
 
 async function runOnce() {
@@ -496,6 +506,13 @@ async function runOnce() {
 
     if (!downloadRes.ok) throw new Error(downloadRes.motivo);
 
+    if (downloadRes.vazio) {
+      console.log("ℹ️ Nenhum registro encontrado no período: 0 CTRCs, nada a importar.");
+      console.log("   Linha:", downloadRes.alvo.linhaTxt);
+      await salvarSessaoSsw(context).catch(() => {}); // renova a sessão
+      return;
+    }
+
     console.log("✅ Baixado:", downloadRes.file);
     console.log("   Linha:", {
       dataHora: downloadRes.alvo.dtTxt,
@@ -541,7 +558,8 @@ const INTERVALO_MS = 5 * 60 * 1000; // 5 minutos
 
       if (tentativa >= MAX_TENTATIVAS) {
         console.error("🛑 Limite de tentativas atingido. Abortando.");
-        process.exit(1);
+        // 4 = não entrou no SSW: o rodar_todos para, os próximos robôs também falhariam
+        process.exit(/Login SSW|SSW pediu/.test(err?.message || "") ? 4 : 1);
       }
 
       console.log("⏳ Aguardando 5 minutos antes da próxima tentativa...");

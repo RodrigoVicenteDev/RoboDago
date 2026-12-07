@@ -38,7 +38,12 @@ function rodarRobo(arquivo) {
   });
 }
 
+// Não entrou no SSW (os próximos também falhariam): 2 = sessão expirada, 3 = login travado, 4 = login falhou.
+const CODIGOS_QUE_PARAM = [2, 3, 4];
+
 (async () => {
+  const falhas = [];
+
   for (const [arquivo, etapa] of robos) {
     await reportarProgresso(EXECUCAO, etapa, "rodando", null, ETAPAS);
     try {
@@ -47,16 +52,19 @@ function rodarRobo(arquivo) {
     } catch (err) {
       console.error(`❌ Erro no robô ${arquivo}:`, err.message);
 
-      // código 2 = sessão SSW expirada (ver sessaoSsw.js): os próximos também falhariam.
       const msg = err.code === 2
         ? "Sessão SSW expirada: autentique pelo DAGO (Rodar robôs)."
         : err.message;
       await reportarProgresso(EXECUCAO, etapa, "erro", msg);
 
-      // Se quiser continuar mesmo com erro, troque o exit por: continue;
-      process.exit(1);
+      if (CODIGOS_QUE_PARAM.includes(err.code)) process.exit(1);
+      falhas.push(etapa); // outro erro: segue para o próximo robô
     }
   }
 
+  if (falhas.length) {
+    console.error(`⚠️ Terminou com falha em: ${falhas.join(", ")}.`);
+    process.exit(1);
+  }
   console.log("🎉 Todos os robôs finalizaram.");
 })();

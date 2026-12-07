@@ -41,7 +41,8 @@ fi
 
   echo "[$(date)] ✅ Lock adquirido. Iniciando robô..."
 
-  "${RODAR[@]}" rodar_todos.js
+  # 200>&- : Xvfb/node não herdam a trava (um Xvfb órfão a segurou de 03 a 07/12/2026)
+  "${RODAR[@]}" rodar_todos.js 200>&-
 
   echo "[$(date)] ✅ Robô finalizado."
 
