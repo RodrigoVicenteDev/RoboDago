@@ -63,6 +63,24 @@ async function dagoLogin(email, senha) {
   return token;
 }
 
+// -------------------- UNIDADES DA 455 --------------------
+// Parâmetros > Robô import CTRC: siglas ativas que o rodar_todos deve puxar (ex.: ["GRU","CTB"]).
+async function listarUnidadesImport() {
+  const email = process.env.DAGO_EMAIL ?? "";
+  const senha = process.env.DAGO_SENHA ?? "";
+  if (!email || !senha) throw new Error("Defina DAGO_EMAIL e DAGO_SENHA nas variáveis de ambiente.");
+
+  const token = await dagoLogin(email, senha);
+  const res = await fetch(`${BASE_URL}/api/import-ctrc-unidades/robo`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const { json, txt } = await readJsonSafe(res);
+  if (!res.ok || !Array.isArray(json)) {
+    throw new Error(`Lista de unidades da 455 falhou (${res.status}): ${summarizeBody(txt, 300)}`);
+  }
+  return json.map((u) => String(u.sigla || "").trim().toUpperCase()).filter((s) => /^[A-Z0-9]{3}$/.test(s));
+}
+
 // -------------------- PREVIEW --------------------
 async function ctrcPreview(authToken, csvPath, praca = "GRU") {
   console.log("16.3) Enviando CSV para preview...");
@@ -462,6 +480,7 @@ module.exports = {
   subirBaseCtrcBaixa,
   subirClientesSsw,
   subirCsvCtrc,
+  listarUnidadesImport,
   dagoLogin,
   ctrcPreview,
   ctrcConfirmar,

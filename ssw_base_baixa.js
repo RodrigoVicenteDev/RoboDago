@@ -21,6 +21,7 @@ const { chromium } = require("playwright");
 const { subirBaseCtrcBaixa } = require("./dagoApi");
 const { limparDownloads } = require("./limparDownloads");
 const { abrirSessaoSsw, salvarSessaoSsw, definirUnidadeMenu } = require("./sessaoSsw");
+const { preencher455 } = require("./campo455");
 
 const DIAS_JANELA = 31;
 const JANELAS_COMPLETA = 3;
@@ -269,15 +270,8 @@ async function gerarJanela(context, menu, janela, { usuario, minSeq }) {
 
   const p455 = await abrirOpcao455(context, menu);
 
-  await preencher(p455, 9, "", "emissão início");
-  await preencher(p455, 10, "", "emissão fim");
-  await preencher(p455, 11, ddMMyy(janela.inicio), "autorização início");
-  await preencher(p455, 12, ddMMyy(janela.fim), "autorização fim");
-  await preencher(p455, 21, "X", "Liquidação"); // X = inclui cancelados e substituídos
-  await preencher(p455, 35, "E", "Arquivo");
-  await preencher(p455, 37, "B", "Dados complementares 1"); // Ocorrências: entrega e cancelamento
-  await preencher(p455, 38, "F", "Dados complementares 2"); // Notas Fiscais
-  await preencher(p455, 39, "A", "Dados complementares 3"); // Manifesto/Romaneio: último romaneio
+  // Dados complementares por último: 37 B (ocorrências), 38 F (NFs), 39 A (último romaneio)
+  await preencher455(p455, [[9, ""], [10, ""], [11, ddMMyy(janela.inicio)], [12, ddMMyy(janela.fim)], [21, "X"], [35, "E"]], ["B", "F", "A"]);
   await debugScreenshot(p455, "debug_basebaixa_filtros.png");
 
   const disparoMs = Date.now();
