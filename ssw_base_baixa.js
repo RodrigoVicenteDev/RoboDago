@@ -3,7 +3,7 @@
 // o CTRC pela NF. NÃO substitui ssw.js/ctb/rec/vix: aqueles alimentam a tabela de CTRCs do painel.
 //
 // Fluxo: SSW -> unidade MTZ no menu (com outra unidade a 455 abre filtrada nela) -> opção 455
-//   -> período de autorização + Liquidação X + Excel + dados complementares B, F, C
+//   -> período de autorização + Liquidação X + Excel + dados complementares B, F, A
 //   -> fila 156 -> baixa -> confere o arquivo -> POST /api/baixa-comprovante/base-ctrc/importar
 //
 // A 455 aceita no máximo 31 dias, então o período é dividido em janelas de 31 dias:
@@ -31,7 +31,7 @@ const COLUNAS_OBRIGATORIAS = [
   "Cliente Remetente", "Cliente Destinatario", "Unidade Receptora", "Numero da Nota Fiscal",
   "Codigo da Ultima Ocorrencia", "Data da Entrega Realizada", "Data do Cancelamento", // B
   "Notas Fiscais",               // F
-  "Compr. de Entrega Escaneado", // C
+  "Ultimo Romaneio",             // A
 ];
 
 // ================= LOG / DEBUG =================
@@ -277,7 +277,7 @@ async function gerarJanela(context, menu, janela, { usuario, minSeq }) {
   await preencher(p455, 35, "E", "Arquivo");
   await preencher(p455, 37, "B", "Dados complementares 1"); // Ocorrências: entrega e cancelamento
   await preencher(p455, 38, "F", "Dados complementares 2"); // Notas Fiscais
-  await preencher(p455, 39, "C", "Dados complementares 3"); // Comprov Entregas: escaneado S/N
+  await preencher(p455, 39, "A", "Dados complementares 3"); // Manifesto/Romaneio: último romaneio
   await debugScreenshot(p455, "debug_basebaixa_filtros.png");
 
   const disparoMs = Date.now();
